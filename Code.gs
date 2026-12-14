@@ -53,9 +53,22 @@ function groupDays(sh, from, to) {
   starts.forEach(s => { const n = g[s][0]; if (n > 1) [1, 7].forEach(c => sh.getRange(from + s, c, n, 1).merge()); });
 }
 
-// Copies the look (borders, colours, Easy/Medium/Hard + platform dropdown chips) of row `from` onto rows below it.
+// Nearest row at/above `from` that is a clean style source: readable title (some pasted rows have grey-on-grey B
+// hidden under a link), a DIFFICULTY dropdown, and no merged cells (copying part of a merge fails).
+function template(sh, from) {
+  for (let r = from; r >= Math.max(CFG.firstRow, from - 60); r--) {
+    const g = sh.getRange(r, 1, 1, 7);
+    if (g.getFontColors()[0][1] !== g.getBackgrounds()[0][1] && g.getDataValidations()[0][3] && !g.getMergedRanges().length) return r;
+  }
+  return from;
+}
+
+// Copies the look (borders, colours) and the Easy/Medium/Hard + platform dropdown chips onto rows from+1..from+rows.
+// PASTE_FORMAT leaves data validation behind, so the chips need their own paste.
 function copyLook(sh, from, rows) {
-  sh.getRange(from, 1, 1, 7).copyTo(sh.getRange(from + 1, 1, rows, 7), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  const src = sh.getRange(template(sh, from), 1, 1, 7), dst = sh.getRange(from + 1, 1, rows, 7);
+  src.copyTo(dst, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  src.copyTo(dst, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
 }
 
 // One-off: run from the editor to repair rows written before formatting/merging existed (the last logged day).

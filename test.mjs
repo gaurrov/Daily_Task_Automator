@@ -13,8 +13,10 @@ const fetchSync = (url, o = {}) => ({ getContentText: () => execFileSync('curl',
   ...(o.payload ? ['-H', 'Content-Type: application/json', '-H', 'Referer: https://leetcode.com', '-d', o.payload] : [])],
   { maxBuffer: 1 << 26 }).toString() });
 
-function fakeSheet(grid) {
+function fakeSheet(grid, style = {}) {
   const ops = [];
+  // style[row] = { hidden: grey-on-grey title, merged: true, noDv: true } marks rows a template must skip
+  const st = r => style[r] ?? {};
   const cell = (r, c) => ((grid[r - 1] ??= [])[c - 1] ?? '');
   const range = (r, c, nr, nc) => ({
     getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r + i, c + j))),
@@ -23,14 +25,18 @@ function fakeSheet(grid) {
     setNumberFormat() { return this; },
     breakApart() { ops.push(['break', r, nr]); },
     merge() { ops.push(['merge', r, c, nr]); },
-    copyTo(t) { ops.push(['look', r, t.r, t.nr]); },
+    copyTo(t, type) { ops.push([type, r, t.r, t.nr]); },
+    getFontColors: () => [Array(nc).fill(st(r).hidden ? '#f5f5f5' : '#000000')],
+    getBackgrounds: () => [Array(nc).fill(st(r).hidden ? '#f5f5f5' : '#ffffff')],
+    getDataValidations: () => [Array(nc).fill(st(r).noDv ? null : {})],
+    getMergedRanges: () => (st(r).merged ? [{}] : []),
     r, nr,
   });
   return { grid, ops, getLastRow: () => grid.length,
     getRange: (a, ...rest) => a === 'B:B' ? range(1, 2, grid.length, 1) : range(a, ...rest.map((x, i) => x ?? 1)) };
 }
 
-const ctx = vm.createContext({ console, UrlFetchApp: { fetch: fetchSync }, Utilities: { formatDate: fmt }, SpreadsheetApp: { CopyPasteType: { PASTE_FORMAT: 'fmt' } },
+const ctx = vm.createContext({ console, UrlFetchApp: { fetch: fetchSync }, Utilities: { formatDate: fmt }, SpreadsheetApp: { CopyPasteType: { PASTE_FORMAT: 'fmt', PASTE_DATA_VALIDATION: 'dv' } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => ({ ROLL_NO: 'R123' })[k] }) } });
 vm.runInContext(readFileSync(new URL('./Code.gs', import.meta.url), 'utf8'), ctx);
 const run = s => vm.runInContext(s, ctx);
@@ -55,7 +61,11 @@ ctx.appendRows(ss, [sub(now - 5, '7. already logged by hand'), sub(now - 4, '9. 
 assert.equal(log.grid.length, 17, 'dedupes hand-logged + same-day repeat, appends 2');
 assert.deepEqual(log.grid.slice(14).map(r => [r[0], r[1], r[6]]), [[today, '7. Already Logged By Hand', 3], ['', '9. New One', ''], ['', 'A-Fresh', '']]);
 assert.equal(log.grid[13][6], 1, 'older day COUNT untouched');
-assert.deepEqual(log.ops, [['break', 15, 3], ['look', 15, 16, 2], ['merge', 15, 1, 3], ['merge', 15, 7, 3]], 'new rows styled, day merged in A and G');
+assert.deepEqual(log.ops, [['break', 15, 3], ['fmt', 15, 16, 2], ['dv', 15, 16, 2], ['merge', 15, 1, 3], ['merge', 15, 7, 3]], 'new rows styled + chips, day merged in A and G');
+
+// template skips a grey-on-grey hand-pasted row and a merged row
+const tpl = fakeSheet(Array.from({ length: 20 }, () => []), { 20: { hidden: true }, 19: { merged: true }, 18: { noDv: true } });
+assert.equal(ctx.template(tpl, 20), 17, 'skips hidden-title, merged and no-dropdown rows');
 assert.equal(run("topic(['Array', 'Depth-First Search', 'Union-Find', 'Graph Theory', 'Heap (Priority Queue)'])"), 'Array,DFS,DSU,graph');
 assert.equal(run("topic(['Depth-First Search', 'Breadth-First Search', 'Graph Theory', 'Heap (Priority Queue)', 'Shortest Path'])"), 'DFS,BFS,graph,heap');
 assert.equal(run("topic(['Array', 'Dynamic Programming', 'Matrix'])"), 'Array,DP,matrix');
