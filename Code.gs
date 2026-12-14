@@ -35,11 +35,42 @@ function sync() {
   } finally { lock.releaseLock(); }
 }
 
-function appendRows(ss, subs) {
-  const sh = ss.getSheetByName(CFG.tab);
+// Last logged row and the first row of its day (A is blank below a day's first row, merged or not).
+function tail(sh) {
   const data = sh.getRange(1, 1, Math.max(sh.getLastRow(), CFG.firstRow), 2).getValues();
   let last = data.length; while (last >= CFG.firstRow && data[last - 1][1] === '') last--;
   let dayRow = Math.max(last, CFG.firstRow); while (dayRow > CFG.firstRow && data[dayRow - 1][0] === '') dayRow--;
+  return { data, last, dayRow };
+}
+
+// COUNT = rows per day; DATE and COUNT merged down each day's rows, like the hand-entered days.
+function groupDays(sh, from, to) {
+  const a = sh.getRange(from, 1, to - from + 1, 1).getValues().map(([v]) => v);
+  const starts = a.flatMap((v, i) => (v !== '' ? [i] : []));
+  const g = a.map(() => ['']);
+  starts.forEach((s, k) => { g[s][0] = (starts[k + 1] ?? a.length) - s; });
+  sh.getRange(from, 7, g.length, 1).setValues(g);
+  starts.forEach(s => { const n = g[s][0]; if (n > 1) [1, 7].forEach(c => sh.getRange(from + s, c, n, 1).merge()); });
+}
+
+// Copies the look (borders, colours, Easy/Medium/Hard + platform dropdown chips) of row `from` onto rows below it.
+function copyLook(sh, from, rows) {
+  sh.getRange(from, 1, 1, 7).copyTo(sh.getRange(from + 1, 1, rows, 7), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+}
+
+// One-off: run from the editor to repair rows written before formatting/merging existed (the last logged day).
+function fixLastDay() {
+  const sh = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID')).getSheetByName(CFG.tab);
+  const { last, dayRow } = tail(sh);
+  if (last <= dayRow) return;
+  sh.getRange(dayRow, 1, last - dayRow + 1, 7).breakApart();
+  copyLook(sh, dayRow, last - dayRow);
+  groupDays(sh, dayRow, last);
+}
+
+function appendRows(ss, subs) {
+  const sh = ss.getSheetByName(CFG.tab);
+  const { data, last, dayRow } = tail(sh);
   const tz = ss.getSpreadsheetTimeZone();
   let day = dayText(data[dayRow - 1][0], tz);
   const seen = new Set(data.slice(dayRow - 1, last).map(r => day + norm(r[1])));
@@ -52,14 +83,12 @@ function appendRows(ss, subs) {
     day = d;
   }
   if (!rows.length) return;
+  const end = last + rows.length;
+  sh.getRange(dayRow, 1, end - dayRow + 1, 7).breakApart();
+  if (last >= CFG.firstRow) copyLook(sh, last, rows.length);
   // '@' keeps dd-MM-yyyy as text: the sheet's US locale turns 05-12-2026 into May 12
   sh.getRange(last + 1, 1, rows.length, 6).setNumberFormat('@').setValues(rows);
-  // Recount COUNT (col G) = rows per day, from the last existing day onward
-  const a = sh.getRange(dayRow, 1, last + rows.length - dayRow + 1, 1).getValues();
-  const g = a.map(() => ['']);
-  let start = 0;
-  a.forEach(([v], i) => { if (v !== '') start = i; g[start][0] = (Number(g[start][0]) || 0) + 1; });
-  sh.getRange(dayRow, 7, g.length, 1).setValues(g);
+  groupDays(sh, dayRow, end);
 
   const lu = ss.getSheetByName(CFG.lastUpdatedTab);
   if (!lu) return console.warn(`Tab "${CFG.lastUpdatedTab}" not found; log rows were written, last-updated date skipped`);
@@ -76,6 +105,11 @@ function getJson(url, opts) { return JSON.parse(UrlFetchApp.fetch(url, opts).get
 // Your own labelling habit from 798 logged rows: AtCoder A-B Easy, C-E Medium; Codeforces A Easy, B-C Medium.
 function level(idx, mediumFrom, hardFrom) { const c = idx[0].toUpperCase(); return c < mediumFrom ? 'Easy' : c < hardFrom ? 'Medium' : 'Hard'; }
 
+// LeetCode's long tag names in the short style you type (DFS, BFS, DP...); first 4 keep the TOPIC cell readable.
+const ABBR = { 'Depth-First Search': 'DFS', 'Breadth-First Search': 'BFS', 'Dynamic Programming': 'DP', 'Union-Find': 'DSU',
+  'Hash Table': 'Hashing', 'Heap (Priority Queue)': 'Heap', 'Graph Theory': 'Graph', 'Two Pointers': 'Two Pointer', Database: 'MySQL' };
+function topic(tags) { return tags.slice(0, 4).map(t => ABBR[t] || t).join(','); }
+
 function gql(query, variables) {
   return getJson('https://leetcode.com/graphql', {
     method: 'post', contentType: 'application/json', headers: { Referer: 'https://leetcode.com' },
@@ -91,7 +125,7 @@ function leetcode(since) {
       return {
         t: +s.timestamp, title: `${q.questionFrontendId}. ${q.title}`,
         link: `https://leetcode.com/problems/${s.titleSlug}/submissions/${s.id}/`,
-        diff: q.difficulty, platform: 'Leetcode', topic: q.topicTags.map(x => x.name).join(','),
+        diff: q.difficulty, platform: 'Leetcode', topic: topic(q.topicTags.map(x => x.name)),
       };
     });
 }
@@ -101,7 +135,7 @@ function codeforces(since) {
     .filter(s => s.verdict === 'OK' && s.creationTimeSeconds > since).map(({ id, creationTimeSeconds: t, problem: p }) => ({
       t, title: `${p.index}-${p.name}`,
       link: `https://codeforces.com/${p.contestId >= 100000 ? 'gym' : 'contest'}/${p.contestId}/submission/${id}`,
-      diff: level(p.index, 'B', 'D'), platform: 'Codeforces Contest', topic: p.tags.join(','),
+      diff: level(p.index, 'B', 'D'), platform: 'Codeforces Contest', topic: topic(p.tags),
     }));
 }
 
