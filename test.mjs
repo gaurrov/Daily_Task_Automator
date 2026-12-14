@@ -35,9 +35,9 @@ const ctx = vm.createContext({ console, UrlFetchApp: { fetch: fetchSync }, Utili
 vm.runInContext(readFileSync(new URL('./Code.gs', import.meta.url), 'utf8'), ctx);
 const run = s => vm.runInContext(s, ctx);
 
-// 1. Live fetchers (last 60 days for CF/AtCoder, today for LeetCode)
+// 1. Live fetchers (last 60 days for CF/AtCoder, today for LeetCode); OFFLINE=1 skips them
 const ago = Math.floor(Date.now() / 1000) - 60 * 86400;
-for (const [name, since] of [['leetcode', run('startOfToday()')], ['codeforces', ago], ['atcoder', ago]]) {
+if (!process.env.OFFLINE) for (const [name, since] of [['leetcode', run('startOfToday()')], ['codeforces', ago], ['atcoder', ago]]) {
   const rows = ctx[name](since);
   console.log(`${name}: ${rows.length} AC`, rows.slice(-2));
   rows.forEach(r => assert.ok(r.t > since && r.title && r.link.startsWith('https://') && ['Easy', 'Medium', 'Hard'].includes(r.diff)));
@@ -56,7 +56,10 @@ assert.equal(log.grid.length, 17, 'dedupes hand-logged + same-day repeat, append
 assert.deepEqual(log.grid.slice(14).map(r => [r[0], r[1], r[6]]), [[today, '7. Already Logged By Hand', 3], ['', '9. New One', ''], ['', 'A-Fresh', '']]);
 assert.equal(log.grid[13][6], 1, 'older day COUNT untouched');
 assert.deepEqual(log.ops, [['break', 15, 3], ['look', 15, 16, 2], ['merge', 15, 1, 3], ['merge', 15, 7, 3]], 'new rows styled, day merged in A and G');
-assert.equal(run("topic(['Array', 'Depth-First Search', 'Union-Find', 'Graph Theory', 'Heap (Priority Queue)'])"), 'Array,DFS,DSU,Graph');
+assert.equal(run("topic(['Array', 'Depth-First Search', 'Union-Find', 'Graph Theory', 'Heap (Priority Queue)'])"), 'Array,DFS,DSU,graph');
+assert.equal(run("topic(['Depth-First Search', 'Breadth-First Search', 'Graph Theory', 'Heap (Priority Queue)', 'Shortest Path'])"), 'DFS,BFS,graph,heap');
+assert.equal(run("topic(['Array', 'Dynamic Programming', 'Matrix'])"), 'Array,DP,matrix');
+assert.equal(run("topic(['dp', 'dfs and similar', 'greedy'])"), 'DP,DFS,greedy', 'Codeforces tags');
 assert.equal(lu.grid[2][6], fmt(new Date(), 'Asia/Kolkata', 'dd.MM.yyyy'));
 assert.equal(run("dayText(new Date(2026, 9, 12), 'Asia/Kolkata')"), '10-12-2026', 'misparsed date recovered');
 console.log('all checks passed');

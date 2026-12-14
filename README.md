@@ -25,4 +25,4 @@ Execution logs: **Executions** in the left sidebar.
 - TUF, CSES, GeeksforGeeks and HackerRank have no usable public solve feed — log those by hand.
 
 ## Test
-`node test.mjs` runs `Code.gs` in Node with stubbed Apps Script services: live API calls plus an in-memory sheet (needs `curl`).
+`node test.mjs` runs `Code.gs` in Node with stubbed Apps Script services: live API calls plus an in-memory sheet (needs `curl`). `OFFLINE=1 node test.mjs` skips the live API calls and checks only the sheet logic.

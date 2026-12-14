@@ -105,10 +105,12 @@ function getJson(url, opts) { return JSON.parse(UrlFetchApp.fetch(url, opts).get
 // Your own labelling habit from 798 logged rows: AtCoder A-B Easy, C-E Medium; Codeforces A Easy, B-C Medium.
 function level(idx, mediumFrom, hardFrom) { const c = idx[0].toUpperCase(); return c < mediumFrom ? 'Easy' : c < hardFrom ? 'Medium' : 'Hard'; }
 
-// LeetCode's long tag names in the short style you type (DFS, BFS, DP...); first 4 keep the TOPIC cell readable.
-const ABBR = { 'Depth-First Search': 'DFS', 'Breadth-First Search': 'BFS', 'Dynamic Programming': 'DP', 'Union-Find': 'DSU',
-  'Hash Table': 'Hashing', 'Heap (Priority Queue)': 'Heap', 'Graph Theory': 'Graph', 'Two Pointers': 'Two Pointer', Database: 'MySQL' };
-function topic(tags) { return tags.slice(0, 4).map(t => ABBR[t] || t).join(','); }
+// Tag names in the short style you type ("Array,DP,matrix", "DFS,BFS,graph"): acronyms upper, Array/String/Math/Hashing
+// capitalised, everything else lower case; first 4 keep the TOPIC cell readable. Keys are lower-cased LeetCode + Codeforces tags.
+const ABBR = { 'depth-first search': 'DFS', 'breadth-first search': 'BFS', 'dynamic programming': 'DP', 'union-find': 'DSU',
+  'hash table': 'Hashing', 'heap (priority queue)': 'heap', 'graph theory': 'graph', 'two pointers': 'two pointer', database: 'MySQL',
+  array: 'Array', string: 'String', strings: 'String', math: 'Math', dp: 'DP', dsu: 'DSU', 'dfs and similar': 'DFS', graphs: 'graph' };
+function topic(tags) { return tags.slice(0, 4).map(t => ABBR[t.toLowerCase()] || t.toLowerCase()).join(','); }
 
 function gql(query, variables) {
   return getJson('https://leetcode.com/graphql', {
