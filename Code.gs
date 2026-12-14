@@ -3,7 +3,7 @@
 // SHEET_ID and ROLL_NO live in Script Properties, not here: this repo is public and the sheet holds classmates' contact details.
 const CFG = {
   tab: 'GAURROV S NARAYANAN_AIML_ENGG',
-  lastUpdatedTab: 'DAily  Tracker sheet last updat',
+  lastUpdatedTab: 'DAily  Tracker sheet last updated dates',
   leetcode: 'Gaurrov', codeforces: 'gaurrov2007', atcoder: 'gaurrov',
   tz: 'Asia/Kolkata',
   firstRow: 14, // first log row (row 13 is the DATE | PROGRAM TITLE | ... header)
@@ -62,6 +62,7 @@ function appendRows(ss, subs) {
   sh.getRange(dayRow, 7, g.length, 1).setValues(g);
 
   const lu = ss.getSheetByName(CFG.lastUpdatedTab);
+  if (!lu) return console.warn(`Tab "${CFG.lastUpdatedTab}" not found; log rows were written, last-updated date skipped`);
   const r = lu.getRange('B:B').getValues().findIndex(([v]) => String(v).toUpperCase() === PropertiesService.getScriptProperties().getProperty('ROLL_NO'));
   if (r >= 0) lu.getRange(r + 1, 7).setNumberFormat('@').setValue(Utilities.formatDate(new Date(), CFG.tz, 'dd.MM.yyyy'));
 }
